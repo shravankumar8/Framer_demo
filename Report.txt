@@ -1,0 +1,176 @@
+Skillpath — Final Audit & Test Report
+=====================================
+Date: 2026-08-13
+Scope: framer/Courses.tsx (code component) + local checks
+Verdict: READY TO PASTE INTO FRAMER AND PUBLISH
+
+The Courses code is solid. What is left is the Framer canvas
+(hero + footer + publish), not more React work.
+
+
+1. How it works under the hood (simple)
+---------------------------------------
+
+Think of the component as three layers:
+
+  A) FETCH LAYER
+     On mount (and on Retry), load() runs inside useEffect.
+     It fires TWO GET requests in parallel:
+       - /assignment/course-data
+       - /assignment/country-code
+     Uses Promise.allSettled so one failure does not cancel the other.
+     Uses AbortController so a slow old request cannot overwrite a newer Retry.
+     Only method: GET. cache: "no-store" so the browser does not hide flakes.
+
+  B) STATE MACHINE
+     One status string drives the UI (not a pile of booleans):
+
+       loading  -> skeleton cards (never blank)
+       error    -> friendly message + Retry button
+       empty    -> API returned []
+       ready    -> toolbar + course cards
+
+     Important split:
+       Courses fail  -> error (page still useful via Retry)
+       Courses OK, country fails -> still ready
+         -> use Fallback currency from Framer panel
+         -> show a quiet note that region could not be detected
+
+  C) VIEW LAYER (only when ready)
+     courses (raw API list)
+       -> filter by search query (name, description, category)
+       -> sort by price using the SAME field we display
+            IN -> pricePaise
+            US -> priceUsdCents
+       -> render cards
+
+  Price math (the automatic-fail trap):
+     199900 paise / 100 = 1999 rupees  ->  ₹1,999
+     3999 cents  / 100 = 39.99 dollars ->  $39.99
+     Forgetting /100 shows ₹1,99,900 — that fails the assignment.
+
+
+2. Assignment checklist (code)
+------------------------------
+
+REQUIRED
+[PASS] Code component (React), not Framer Fetch
+[PASS] Live GET to both endpoints, no hardcoded course list
+[PASS] GET only (method: "GET")
+[PASS] Four states: loading / error / empty / ready
+[PASS] No blank loading, no raw error.stack on screen
+[PASS] Country fail + courses OK -> cards + fallback + note
+[PASS] Price units ÷ 100 + Intl formatting
+[PASS] Card: name, 2-line description, price, extra field (mainCategory)
+[PASS] Two property controls: Accent, Fallback currency
+[PASS] Responsive grid: 3 / 2 / 1 at 1199px / 809px
+[PASS] Variable card count (CSS grid, no fixed "8 cards")
+
+EARLY-FINISH EXTRAS
+[PASS] Search box
+[PASS] Sort by price
+[PASS] Skeleton loaders (not a spinner)
+[PASS] Retry button
+[PASS] Refundable badge only when refundable === true
+
+OUTSIDE THIS FILE (you still do in Framer)
+[TODO] Blank Skillpath page (no template)
+[TODO] Hero: headline + subline + button
+[TODO] Courses heading + drop in component (Width Fill)
+[TODO] Footer: 3 links + copyright
+[TODO] Tablet + Phone breakpoints for hero/footer
+[TODO] Publish *.framer.website URL
+[TODO] Push repo / Gist + share Cursor chat link
+
+
+3. Test flow results (ran today)
+--------------------------------
+
+A) Price contract — node check.mjs
+   Result: PASS
+   Output: { inr: '₹1,999', usd: '$39.99' }
+   Wrong path confirmed: formatting 199900 without /100 => ₹1,99,900
+
+B) Live API probe — 8 paired GETs
+   try  courses  country  notes
+   1    200      404      courses OK, country fail  -> fallback path
+   2    200      404      same
+   3    200      200      IN, len=9
+   4    200      404      len=5 (count varies: saw 5, 8, 9)
+   5    404      200      courses fail -> error + Retry
+   6    200      200      IN, len=5
+   7    200      200      US (currency flip works)
+   8    404      200      courses fail again
+
+   Flake rate in this sample: courses failed 2/8, country failed 3/8.
+   Matches the "about 1 in 3" story. Length is not fixed. Good.
+
+C) Wrong HTTP method
+   POST /assignment/course-data -> 405
+   Component never POSTs. PASS.
+
+D) CORS (needed for Framer browser fetch)
+   GET with Origin https://skillpath.framer.website
+     -> Access-Control-Allow-Origin: *
+   OPTIONS reflects Origin for framer.website / localhost.
+   Should work from Framer preview and published site.
+   Note: API sometimes returns 500 even with CORS headers — that is the
+   flake test, not a CORS bug. Component maps that to error/Retry.
+
+
+4. Code review (quality)
+------------------------
+
+What is good
+- Clear status machine; easy to explain on a call
+- allSettled + abort = correct handling of a flaky dual-endpoint API
+- Price helper is small and testable (check.mjs)
+- Search/sort are view-state, not confused with fetch-state
+- Property controls are designer-facing (color + currency), not API URLs
+- Grid CSS matches Framer's desktop/tablet/phone breakpoints
+- Refundable uses === true (badge never shows for false/undefined)
+
+Minor notes (not blockers — optional polish later)
+- Accent + "22" for badge tint assumes a hex color from Framer's Color
+  control. Unusual color formats could look odd; default hex is fine.
+- Skeletons are always 6 cards; API returns 5–10. Fine for loading.
+- Changing Fallback currency in the panel re-runs load() (because it is
+  in the load dependency list). Slight extra fetch; acceptable.
+- Hero/footer live only in Framer; this repo cannot prove the full page.
+- FRAMER.md still says "Loading text" in one publish checklist line;
+  component now uses skeletons. Harmless doc drift.
+
+Straight-no risks: NONE found in Courses.tsx
+  - Not hardcoded
+  - Price math correct
+  - Loading is not blank
+  - Not a lifted template section
+
+
+5. Push checklist (before you submit)
+-------------------------------------
+
+1. Re-paste latest framer/Courses.tsx into Framer Code file (if older paste).
+2. Confirm panel shows Accent + Fallback currency.
+3. Preview until you see: skeletons, cards, and at least one error + Retry.
+4. Spot-check a price: ₹1,999 or $39.99 style, never ₹1,99,900.
+5. Resize / phone breakpoint: 1 column, toolbar stacks.
+6. Publish. Open private window. Copy URL into SUBMISSION.md.
+7. Push public GitHub repo (or Gist).
+8. Share this Cursor chat link on the form.
+9. Be ready to explain on call:
+     - why /100
+     - why allSettled
+     - what happens when country 404s
+     - why Fetch was not used
+
+
+6. Bottom line
+--------------
+
+Code component: PASS — ship it.
+Full assignment: PASS after you finish Framer page + publish + share links.
+
+Under the hood in one sentence:
+  Fetch both endpoints carefully, pick a safe UI state, format money in
+  minor units, then optionally filter/sort the list the user already has.
